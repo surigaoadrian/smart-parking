@@ -11,7 +11,6 @@ import com.parking.management.Enums.PaymentStatus;
 import com.parking.management.Enums.TicketStatus;
 import com.parking.management.Repository.PaymentRepository;
 import com.parking.management.Repository.TicketRepository;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,21 +37,16 @@ public class PaymentService {
         this.parkingSlotService = parkingSlotService;
     }
 
-    /** Admins see every payment; attendants only see today's (their shift). */
-    public List<Payment> getPayments(Staff viewer) {
-        List<Payment> payments = paymentRepository.findAll(
-                Sort.by(Sort.Direction.DESC, "paymentTime")
-        );
+    /**
+     * Today's payments, newest first. The consoles poll this every few seconds, so it only
+     * loads today's rows; older history is on the admin Reports page.
+     */
+    public List<Payment> getTodaysPayments() {
+        LocalDateTime start = LocalDate.now().atStartOfDay();
 
-        if (viewer.isAdmin()) {
-            return payments;
-        }
-
-        LocalDate today = LocalDate.now();
-        return payments.stream()
-                .filter(p -> p.getPaymentTime() != null
-                        && p.getPaymentTime().toLocalDate().equals(today))
-                .toList();
+        return paymentRepository
+                .findByPaymentTimeGreaterThanEqualAndPaymentTimeLessThanOrderByPaymentTimeDesc(
+                        start, start.plusDays(1));
     }
 
     @Transactional
@@ -63,7 +57,7 @@ public class PaymentService {
 
         // 1. Find ticket
         Ticket ticket = ticketRepository
-                .findByTicketNumber(ticketNumber)
+                .lockByTicketNumber(ticketNumber)
                 .orElseThrow(() ->
                         new NotFoundException("Ticket " + ticketNumber + " not found")
                 );

@@ -12,7 +12,7 @@ function SummaryCard({ label, value, sub }) {
 
 const sum = (list) => list.reduce((total, p) => total + Number(p.amount ?? 0), 0)
 
-export default function PaymentsPage({ payments, voids, source }) {
+export default function PaymentsPage({ payments, voids, loaded }) {
   const todays = payments
     .map((p) => ({ ...p, time: parseDateTime(p.paymentTime) }))
     .filter((p) => p.status === 'PAID' && isToday(p.time))
@@ -20,8 +20,9 @@ export default function PaymentsPage({ payments, voids, source }) {
 
   const cash = todays.filter((p) => p.paymentMethod === 'CASH')
   const digital = todays.filter((p) => p.paymentMethod !== 'CASH')
-  const todaysVoids = voids.filter((v) => isToday(new Date(v.at)))
-  const waived = todaysVoids.reduce((total, v) => total + Number(v.fee ?? 0), 0)
+  // From GET /api/tickets/voided/today, so it covers every console, not just this browser.
+  const todaysVoids = voids.filter((v) => isToday(parseDateTime(v.voidedAt)))
+  const waived = todaysVoids.reduce((total, v) => total + Number(v.waivedFee ?? 0), 0)
 
   return (
     <div className="page">
@@ -41,10 +42,10 @@ export default function PaymentsPage({ payments, voids, source }) {
       </div>
 
       <h2 className="section-title">Today's transactions</h2>
-      {source === 'local' && (
+      {!loaded && (
         <p className="note">
-          Couldn't load payments from <code>GET /api/payments</code> — showing receipts taken on this
-          console only. Restart the backend if you just updated it.
+          Couldn't load today's payments or voids from the server. The figures may be incomplete; they
+          update on the next refresh.
         </p>
       )}
 

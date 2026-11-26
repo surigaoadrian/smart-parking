@@ -56,7 +56,7 @@ public class ParkingSlotService {
             SlotType slotType) {
 
         ParkingSlot slot = parkingSlotRepository
-                .findBySlotNumber(slotNumber)
+                .lockBySlotNumber(slotNumber)
                 .filter(ParkingSlot::isActive)
                 .orElseThrow(() ->
                         new NotFoundException("Parking slot " + slotNumber + " not found")
@@ -114,7 +114,7 @@ public class ParkingSlotService {
         // 1. Index every slot (including retired ones) by slot number
         Map<String, ParkingSlot> existing = new HashMap<>();
 
-        for (ParkingSlot slot : parkingSlotRepository.findAll()) {
+        for (ParkingSlot slot : parkingSlotRepository.lockAll()) {
             existing.put(slot.getSlotNumber(), slot);
         }
 

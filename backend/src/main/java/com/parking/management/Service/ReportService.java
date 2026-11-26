@@ -94,6 +94,19 @@ public class ReportService {
                 voidRows);
     }
 
+    /** Today's voided tickets, for the Payments page (attendants can't open Reports). */
+    @Transactional(readOnly = true)
+    public List<VoidRow> voidsToday() {
+        LocalDateTime start = LocalDate.now().atStartOfDay();
+
+        return ticketRepository
+                .findByStatusAndExitTimeGreaterThanEqualAndExitTimeLessThanOrderByExitTimeDesc(
+                        TicketStatus.VOIDED, start, start.plusDays(1))
+                .stream()
+                .map(this::toVoidRow)
+                .toList();
+    }
+
     private Totals totals(List<Payment> payments, long ticketsIssued, List<VoidRow> voids) {
         BigDecimal revenue = sum(payments);
         BigDecimal averageFee = payments.isEmpty()
@@ -195,11 +208,18 @@ public class ReportService {
                 name(ticket.getVoidedBy()));
     }
 
-    /** What the ticket would have cost at the moment it was voided, using today's rates. */
+    /**
+     * What the ticket would have cost at the moment it was voided, using today's rates.
+     * A ticket voided within the attendant void window was a mistake at the gate (wrong
+     * plate, wrong slot): the car never really parked, so nothing was waived.
+     */
     private BigDecimal waivedFee(Ticket ticket) {
         ParkingLot lot = ticket.getParkingSlot().getParkingLot();
         if (lot == null || ticket.getExitTime() == null) {
             return null;
+        }
+        if (stayMinutes(ticket.getEntryTime(), ticket.getExitTime()) <= lot.getVoidWindowMinutes()) {
+            return BigDecimal.ZERO;
         }
         try {
             return paymentService.calculateFee(ticket, ticket.getExitTime(), lot);

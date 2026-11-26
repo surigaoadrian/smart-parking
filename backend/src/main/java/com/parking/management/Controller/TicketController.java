@@ -1,5 +1,7 @@
 package com.parking.management.Controller;
 
+import com.parking.management.DTO.ReportResponse;
+import com.parking.management.Service.ReportService;
 import com.parking.management.DTO.VoidRequest;
 import com.parking.management.Entity.Ticket;
 import com.parking.management.Service.StaffService;
@@ -19,12 +21,21 @@ import java.util.List;
 public class TicketController {
     private final TicketService ticketService;
     private final StaffService staffService;
+    private final ReportService reportService;
 
     public TicketController(
             TicketService ticketService,
-            StaffService staffService) {
+            StaffService staffService,
+            ReportService reportService) {
         this.ticketService = ticketService;
         this.staffService = staffService;
+        this.reportService = reportService;
+    }
+
+    // Two path segments, so it never clashes with /{ticketNumber}.
+    @GetMapping("/voided/today")
+    public List<ReportResponse.VoidRow> getVoidsToday() {
+        return reportService.voidsToday();
     }
 
     @GetMapping("/active")

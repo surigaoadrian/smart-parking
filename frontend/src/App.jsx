@@ -83,7 +83,6 @@ export default function App({ user, onLogout }) {
 
   async function takePayment(session, paymentMethod) {
     const payment = await api.pay({ ticketNumber: session.ticketNumber, paymentMethod })
-    data.recordPayment(payment)
     setSelectedTicket(null)
     setModal({ type: 'receipt', payment, session })
     data.refresh()
@@ -91,14 +90,6 @@ export default function App({ user, onLogout }) {
 
   async function voidTicket(session, reason) {
     await api.voidTicket(session.ticketNumber, reason)
-    data.recordVoid({
-      ticketNumber: session.ticketNumber,
-      plate: session.plate,
-      slotNumber: session.slotNumber,
-      reason,
-      fee: session.fee?.total ?? 0,
-      at: new Date().toISOString(),
-    })
     if (selectedTicket === session.ticketNumber) setSelectedTicket(null)
     setModal(null)
     notify(`${session.ticketNumber} voided · slot ${session.slotNumber} released`)
@@ -112,8 +103,15 @@ export default function App({ user, onLogout }) {
   }
 
   async function saveConfiguration({ lot, layout }) {
-    if (layout) await api.updateLayout(data.lot.id, layout)
-    if (lot) data.setLot(await api.updateLot(lot.id, lot))
+    let current = data.lot
+    if (!current) {
+      // First save on a brand-new system: create the lot with the entered rates.
+      current = await api.createLot(lot)
+      data.setLot(current)
+      lot = null
+    }
+    if (layout) await api.updateLayout(current.id, layout)
+    if (lot) data.setLot(await api.updateLot(current.id, lot))
     await data.refresh()
     notify('Configuration saved')
   }
@@ -177,7 +175,11 @@ export default function App({ user, onLogout }) {
             />
           )}
           {page === 'payments' && (
-            <PaymentsPage payments={data.payments} voids={data.voids} source={data.paymentsSource} />
+            <PaymentsPage
+              payments={data.payments}
+              voids={data.voids}
+              loaded={data.paymentsLoaded && data.voidsLoaded}
+            />
           )}
           {page === 'reports' && isAdmin && <ReportsPage />}
           {page === 'settings' && isAdmin && (

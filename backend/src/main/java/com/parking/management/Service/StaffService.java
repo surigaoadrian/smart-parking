@@ -1,5 +1,6 @@
 package com.parking.management.Service;
 
+import java.time.Instant;
 import com.parking.management.DTO.CreateStaffRequest;
 import com.parking.management.DTO.UpdateStaffRequest;
 import com.parking.management.Entity.Staff;
@@ -101,7 +102,7 @@ public class StaffService {
         }
 
         // There must always be at least one active admin left.
-        if ((deactivating || demoting) && staff.isAdmin()
+        if ((deactivating || demoting) && staff.isAdmin() && staff.isActive()
                 && staffRepository.countByRoleAndActiveTrue(StaffRole.ADMIN) <= 1) {
             throw new ConflictException("At least one active admin account is required");
         }
@@ -150,6 +151,8 @@ public class StaffService {
     public void resetPassword(Long id, String newPassword) {
         Staff staff = getStaff(id);
         staff.setPasswordHash(passwordEncoder.encode(newPassword));
+        // Logs the account out everywhere, e.g. after a leaked password.
+        staff.setCredentialsChangedAt(Instant.now());
         staffRepository.save(staff);
     }
 
@@ -164,6 +167,8 @@ public class StaffService {
         }
 
         staff.setPasswordHash(passwordEncoder.encode(newPassword));
+        // Ends the account's other sessions; AuthController keeps the current one.
+        staff.setCredentialsChangedAt(Instant.now());
         staffRepository.save(staff);
     }
 

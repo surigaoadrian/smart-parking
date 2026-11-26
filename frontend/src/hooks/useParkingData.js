@@ -1,51 +1,54 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 
 const POLL_MS = 10_000
-const DEFAULT_LOT_ID = Number(import.meta.env.VITE_LOT_ID ?? 1)
 
-function useStoredList(key) {
-  const [list, setList] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(key)) ?? []
-    } catch {
-      return []
-    }
-  })
-  useEffect(() => {
-    localStorage.setItem(key, JSON.stringify(list))
-  }, [key, list])
-  return [list, setList]
+// Older versions kept receipts and voids in this browser. Everything now comes from the
+// server, so drop those copies (they held other users' plates and staff names).
+for (const key of ['smart-parking.payments', 'smart-parking.voids']) {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // storage blocked (private window): nothing to clean up
+  }
 }
 
 export function useParkingData() {
   const [slots, setSlots] = useState([])
   const [tickets, setTickets] = useState([])
-  const [lot, setLot] = useState(null)
+  // undefined = not loaded yet (or the server is unreachable); null = no lot set up yet.
+  const [lot, setLot] = useState(undefined)
   const [online, setOnline] = useState(null)
-  const [serverPayments, setServerPayments] = useState(null)
-  // Payments come from GET /api/payments; the localStorage copy is only a fallback
-  // for when that request fails. Voids are saved on the server (POST /tickets/{n}/void);
-  // this local list only feeds the "voided today" summary on the Payments page.
-  const [localPayments, setLocalPayments] = useStoredList('smart-parking.payments')
-  const [voids, setVoids] = useStoredList('smart-parking.voids')
+  // null = the last request for that list failed; the page shows a note instead.
+  const [payments, setPayments] = useState(null)
+  const [voids, setVoids] = useState(null)
+
+  // Each refresh gets a number; a slow response from an older refresh is ignored so it
+  // can't overwrite newer data (e.g. show a just-paid slot as occupied again).
+  const latestRequest = useRef(0)
 
   const refresh = useCallback(async () => {
+    const requestId = ++latestRequest.current
+    const isLatest = () => requestId === latestRequest.current
     try {
       const [slotList, ticketList] = await Promise.all([api.getSlots(), api.getActiveTickets()])
+      if (!isLatest()) return
       setSlots(slotList)
       setTickets(ticketList)
       setOnline(true)
 
-      const lotId = slotList[0]?.parkingLot?.id ?? DEFAULT_LOT_ID
-      const [lotResult, paymentsResult] = await Promise.allSettled([
-        api.getLot(lotId),
+      const lotId = slotList[0]?.parkingLot?.id
+      const [lotResult, paymentsResult, voidsResult] = await Promise.allSettled([
+        lotId != null ? api.getLot(lotId) : api.getLots().then((lots) => lots[0] ?? null),
         api.getPayments(),
+        api.getVoidsToday(),
       ])
+      if (!isLatest()) return
       if (lotResult.status === 'fulfilled') setLot(lotResult.value)
-      setServerPayments(paymentsResult.status === 'fulfilled' ? paymentsResult.value : null)
+      setPayments(paymentsResult.status === 'fulfilled' ? paymentsResult.value : null)
+      setVoids(voidsResult.status === 'fulfilled' ? voidsResult.value : null)
     } catch {
-      setOnline(false)
+      if (isLatest()) setOnline(false)
     }
   }, [])
 
@@ -59,28 +62,16 @@ export function useParkingData() {
     }
   }, [refresh])
 
-  const recordPayment = useCallback(
-    (payment) =>
-      setLocalPayments((list) => [
-        payment,
-        ...list.filter((p) => p.receiptNumber !== payment.receiptNumber),
-      ]),
-    [setLocalPayments],
-  )
-
-  const recordVoid = useCallback((entry) => setVoids((list) => [entry, ...list]), [setVoids])
-
   return {
     slots,
     tickets,
     lot,
     setLot,
     online,
-    payments: serverPayments ?? localPayments,
-    paymentsSource: serverPayments ? 'server' : 'local',
-    voids,
+    payments: payments ?? [],
+    paymentsLoaded: payments != null,
+    voids: voids ?? [],
+    voidsLoaded: voids != null,
     refresh,
-    recordPayment,
-    recordVoid,
   }
 }

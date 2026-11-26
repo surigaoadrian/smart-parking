@@ -1,5 +1,7 @@
 package com.parking.management.Config;
 
+import org.springframework.beans.factory.annotation.Value;
+import java.time.Duration;
 import com.parking.management.Repository.StaffRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -55,7 +57,8 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             StaffRepository staffRepository,
-            SecurityContextRepository securityContextRepository) throws Exception {
+            SecurityContextRepository securityContextRepository,
+            @Value("${app.session.max-lifetime:8h}") Duration sessionMaxLifetime) throws Exception {
 
         // The frontend sends the raw token from the cookie, so use the plain handler.
         CsrfTokenRequestAttributeHandler csrfHandler = new CsrfTokenRequestAttributeHandler();
@@ -76,6 +79,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/staff/**").hasRole("ADMIN")
                         .requestMatchers("/api/reports/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/parking-lots/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/parking-lots/**").hasRole("ADMIN")
                         // Everything else: any logged-in staff member
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
@@ -93,7 +97,7 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .addFilterBefore(
-                        new StaffSessionFilter(staffRepository, securityContextRepository),
+                        new StaffSessionFilter(staffRepository, securityContextRepository, sessionMaxLifetime),
                         AuthorizationFilter.class);
 
         return http.build();

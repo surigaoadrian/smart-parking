@@ -1,5 +1,7 @@
 package com.parking.management.Controller;
 
+import com.parking.management.Config.StaffSessionFilter;
+import java.time.Instant;
 import com.parking.management.DTO.ChangePasswordRequest;
 import com.parking.management.DTO.LoginRequest;
 import com.parking.management.DTO.StaffResponse;
@@ -90,6 +92,7 @@ public class AuthController {
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, httpRequest, httpResponse);
+        httpRequest.getSession().setAttribute(StaffSessionFilter.LOGIN_AT, Instant.now());
 
         return StaffResponse.from(staffService.getCurrentStaff());
     }
@@ -102,12 +105,16 @@ public class AuthController {
 
     @PostMapping("/password")
     public Map<String, String> changePassword(
-            @Valid @RequestBody ChangePasswordRequest request) {
+            @Valid @RequestBody ChangePasswordRequest request,
+            HttpServletRequest httpRequest) {
 
         staffService.changeOwnPassword(
                 staffService.getCurrentStaff(),
                 request.currentPassword(),
                 request.newPassword());
+
+        // Other sessions of this account end; this one just proved the new password.
+        httpRequest.getSession().setAttribute(StaffSessionFilter.LOGIN_AT, Instant.now());
 
         return Map.of("message", "Password changed");
     }

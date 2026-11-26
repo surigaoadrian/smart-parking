@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.parking.management.Enums.StaffRole;
 import jakarta.persistence.*;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 /**
@@ -44,6 +45,10 @@ public class Staff {
     // Nullable so rows created before this column existed still load.
     private Boolean owner;
 
+    // Set whenever the password changes; sessions that logged in before it are ended.
+    @JsonIgnore
+    private Instant credentialsChangedAt;
+
     public Staff() {
     }
 
@@ -52,6 +57,14 @@ public class Staff {
         if (createdAt == null) {
             createdAt = LocalDateTime.now();
         }
+    }
+
+    public Instant getCredentialsChangedAt() {
+        return credentialsChangedAt;
+    }
+
+    public void setCredentialsChangedAt(Instant credentialsChangedAt) {
+        this.credentialsChangedAt = credentialsChangedAt;
     }
 
     @JsonIgnore

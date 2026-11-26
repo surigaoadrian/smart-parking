@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import {
   METHOD_LABEL,
@@ -222,15 +222,22 @@ export default function ReportsPage() {
   const [from, to] = range
   const todayIso = toIsoDate(new Date())
 
+  // Switching ranges quickly can leave an older, slower request still running;
+  // only the latest one may update the page.
+  const latestRequest = useRef(0)
+
   const load = useCallback(async () => {
+    const requestId = ++latestRequest.current
     setLoading(true)
     try {
-      setReport(await api.getReport(from, to))
+      const result = await api.getReport(from, to)
+      if (requestId !== latestRequest.current) return
+      setReport(result)
       setError('')
     } catch (err) {
-      setError(err.message)
+      if (requestId === latestRequest.current) setError(err.message)
     } finally {
-      setLoading(false)
+      if (requestId === latestRequest.current) setLoading(false)
     }
   }, [from, to])
 

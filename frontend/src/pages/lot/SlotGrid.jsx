@@ -59,7 +59,7 @@ export default function SlotGrid({ slots, sessionsBySlotId, highlightedSlotId, o
       </div>
 
       {slots.length === 0 ? (
-        <div className="empty">No parking slots found on the server.</div>
+        <div className="empty">No parking slots set up yet. An admin can add them in Settings.</div>
       ) : (
         <div className="slot-grid">
           {slots.map((slot) => {

@@ -5,6 +5,7 @@ import com.parking.management.Entity.ParkingLot;
 import com.parking.management.Entity.ParkingSlot;
 import com.parking.management.Service.ParkingLotService;
 import com.parking.management.Service.ParkingSlotService;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,6 +22,20 @@ public class ParkingLotController {
 
         this.parkingLotService = parkingLotService;
         this.parkingSlotService = parkingSlotService;
+    }
+
+    // Empty list on a brand-new system: the lot is created from Settings on first save.
+    @GetMapping
+    public List<ParkingLot> getParkingLots() {
+        return parkingLotService.getAllParkingLots();
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public ParkingLot createParkingLot(
+            @RequestBody ParkingLot parkingLot) {
+
+        return parkingLotService.createParkingLot(parkingLot);
     }
 
     @GetMapping("/{id}")

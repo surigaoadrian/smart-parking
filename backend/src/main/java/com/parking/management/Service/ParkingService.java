@@ -43,6 +43,12 @@ public class ParkingService {
 
         String plate = normalizePlate(plateNumber);
 
+        Vehicle vehicle =
+                vehicleService.getOrCreateVehicle(
+                        plate,
+                        vehicleType
+                );
+
         // A vehicle can only hold one active ticket at a time.
         if (ticketRepository.existsByVehicle_PlateNumberAndStatus(
                 plate,
@@ -52,12 +58,6 @@ public class ParkingService {
                     "Vehicle " + plate + " is already parked"
             );
         }
-
-        Vehicle vehicle =
-                vehicleService.getOrCreateVehicle(
-                        plate,
-                        vehicleType
-                );
 
         // Use the slot the attendant picked, otherwise auto-pick one.
         ParkingSlot slot =

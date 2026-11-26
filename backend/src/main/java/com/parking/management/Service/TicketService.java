@@ -66,7 +66,11 @@ public class TicketService {
      */
     @Transactional
     public Ticket voidTicket(String ticketNumber, String reason, Staff voidedBy) {
-        Ticket ticket = getTicket(ticketNumber);
+        Ticket ticket = ticketRepository
+                .lockByTicketNumber(ticketNumber)
+                .orElseThrow(() ->
+                        new NotFoundException("Ticket " + ticketNumber + " not found")
+                );
 
         if (ticket.getStatus() != TicketStatus.ACTIVE) {
             throw new ConflictException(

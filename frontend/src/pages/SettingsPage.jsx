@@ -76,6 +76,8 @@ export default function SettingsPage({ lot, slots, onSave }) {
   const layoutDirty = layoutDraft != null && JSON.stringify(layoutDraft) !== JSON.stringify(serverLayout)
   const ratesDirty = ratesDraft != null && JSON.stringify(ratesDraft) !== JSON.stringify(serverRates)
   const dirty = layoutDirty || ratesDirty
+  // No lot on the server yet: the first save creates it, so rates are required.
+  const needsSetup = lot === null
 
   const occupied = useMemo(
     () => new Set(slots.filter((s) => s.status === 'OCCUPIED').map((s) => s.slotNumber)),
@@ -141,7 +143,7 @@ export default function SettingsPage({ lot, slots, onSave }) {
   }
 
   async function save() {
-    const problem = ratesDirty ? validateRates(rates) : ''
+    const problem = ratesDirty || needsSetup ? validateRates(rates) : ''
     if (problem) {
       setError(problem)
       return
@@ -151,7 +153,7 @@ export default function SettingsPage({ lot, slots, onSave }) {
     try {
       await onSave({
         layout: layoutDirty ? layout : null,
-        lot: ratesDirty
+        lot: ratesDirty || needsSetup
           ? {
               ...lot,
               firstHourRate: Number(rates.firstHourRate),
@@ -279,7 +281,12 @@ export default function SettingsPage({ lot, slots, onSave }) {
       <div className="settings-side">
         <section className="card">
           <h3>Rates &amp; rules</h3>
-          {lot ? (
+          {needsSetup && (
+            <p className="muted small">
+              New system: enter the rates, add rows of slots, then save to set up the parking lot.
+            </p>
+          )}
+          {lot !== undefined ? (
             <div className="form">
               <label>
                 <span className="eyebrow">First hour</span>
@@ -347,7 +354,7 @@ export default function SettingsPage({ lot, slots, onSave }) {
           <button type="button" className="btn ghost" disabled={!dirty || busy} onClick={discard}>
             Discard
           </button>
-          <button type="button" className="btn primary grow" disabled={!lot || !dirty || busy} onClick={save}>
+          <button type="button" className="btn primary grow" disabled={lot === undefined || !dirty || busy} onClick={save}>
             {busy ? 'Saving…' : 'Save configuration'}
           </button>
         </div>

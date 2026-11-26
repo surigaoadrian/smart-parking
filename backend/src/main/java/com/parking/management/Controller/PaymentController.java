@@ -6,6 +6,7 @@ import com.parking.management.Service.PaymentService;
 import com.parking.management.Service.StaffService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,12 +29,12 @@ public class PaymentController {
     // Admins get all payments, attendants only the ones from today.
     @GetMapping
     public List<Payment> getPayments() {
-        return paymentService.getPayments(staffService.getCurrentStaff());
+        return paymentService.getTodaysPayments();
     }
 
     @PostMapping
     public Payment processPayment(
-            @RequestBody PaymentRequest request) {
+            @Valid @RequestBody PaymentRequest request) {
 
         return paymentService.processPayment(
                 request.getTicketNumber(),

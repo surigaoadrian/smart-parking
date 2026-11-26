@@ -113,7 +113,10 @@ export const api = {
   getSlots: () => request('/slots'),
   getActiveTickets: () => request('/tickets/active'),
   getTicket: (ticketNumber) => request(`/tickets/${encodeURIComponent(ticketNumber)}`),
+  // Empty on a brand-new system until an admin saves Settings for the first time.
+  getLots: () => request('/parking-lots'),
   getLot: (id) => request(`/parking-lots/${id}`),
+  createLot: (lot) => request('/parking-lots', { method: 'POST', body: lot }),
   updateLot: (id, lot) => request(`/parking-lots/${id}`, { method: 'PUT', body: lot }),
   // layout: [{ slotNumber, slotType, closed }] — the full desired set of slots.
   updateLayout: (id, layout) => request(`/parking-lots/${id}/slots`, { method: 'PUT', body: layout }),
@@ -128,8 +131,10 @@ export const api = {
   pay: ({ ticketNumber, paymentMethod }) =>
     request('/payments', { method: 'POST', body: { ticketNumber, paymentMethod } }),
 
-  // Admins get every payment, attendants only today's.
+  // Today's payments (older ones are on the admin Reports page).
   getPayments: () => request('/payments'),
+  // Today's voided tickets: [{ ticketNumber, plateNumber, slotNumber, voidedAt, waivedFee, reason, ... }]
+  getVoidsToday: () => request('/tickets/voided/today'),
 
   // Marks the ticket VOIDED on the server and releases its slot.
   voidTicket: (ticketNumber, reason) =>
