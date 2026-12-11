@@ -11,30 +11,37 @@ import com.parking.management.Enums.PaymentStatus;
 import com.parking.management.Enums.TicketStatus;
 import com.parking.management.Repository.PaymentRepository;
 import com.parking.management.Repository.TicketRepository;
+import com.parking.management.Factory.PaymentProcessor;
+import com.parking.management.Factory.PaymentProcessorFactory;
+import com.parking.management.Strategy.FeeCalculationStrategy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 
 @Service
 public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final TicketRepository ticketRepository;
     private final ParkingSlotService parkingSlotService;
+    private final FeeCalculationStrategy feeCalculationStrategy;
+    private final PaymentProcessorFactory paymentProcessorFactory;
 
     public PaymentService(
             PaymentRepository paymentRepository,
             TicketRepository ticketRepository,
-            ParkingSlotService parkingSlotService) {
+            ParkingSlotService parkingSlotService,
+            FeeCalculationStrategy feeCalculationStrategy,
+            PaymentProcessorFactory paymentProcessorFactory) {
 
         this.paymentRepository = paymentRepository;
         this.ticketRepository = ticketRepository;
         this.parkingSlotService = parkingSlotService;
+        this.feeCalculationStrategy = feeCalculationStrategy;
+        this.paymentProcessorFactory = paymentProcessorFactory;
     }
 
     /**
@@ -108,11 +115,15 @@ public class PaymentService {
                 parkingLot
         );
 
-        // 8. Create payment
+        // 8. Create payment. The factory gives the processor for the chosen
+        // method, which makes the receipt number (e.g. RCT-GCS-1A2B3C4D).
+        PaymentProcessor processor =
+                paymentProcessorFactory.getProcessor(paymentMethod);
+
         Payment payment = new Payment();
 
         payment.setReceiptNumber(
-                generateReceiptNumber()
+                processor.generateReceiptNumber()
         );
 
         payment.setTicket(ticket);
@@ -139,60 +150,19 @@ public class PaymentService {
         return savedPayment;
     }
 
-    /** The fee for a stay from entry until endTime (also used by reports for voided tickets). */
+    /**
+     * The fee for a stay from entry until endTime (also used by reports for voided tickets).
+     * The pricing rule itself lives in the FeeCalculationStrategy (Strategy pattern).
+     */
     public BigDecimal calculateFee(
             Ticket ticket,
             LocalDateTime endTime,
             ParkingLot parkingLot) {
 
-        BigDecimal firstHourRate =
-                parkingLot.getFirstHourRate();
-
-        BigDecimal succeedingHourRate =
-                parkingLot.getSucceedingHourRate();
-
-        if (firstHourRate == null ||
-                succeedingHourRate == null) {
-
-            throw new ConflictException(
-                    "Parking rates are not configured. Set them in Settings"
-            );
-        }
-
-        long minutes = Duration.between(
+        return feeCalculationStrategy.calculateFee(
                 ticket.getEntryTime(),
-                endTime
-        ).toMinutes();
-
-        // Any partial hour counts as a full hour.
-        long hours =
-                (long) Math.ceil(minutes / 60.0);
-
-        // Minimum charge is always the first hour.
-        if (hours <= 1) {
-            return firstHourRate;
-        }
-
-        long succeedingHours = hours - 1;
-
-        BigDecimal succeedingCharge =
-                succeedingHourRate.multiply(
-                        BigDecimal.valueOf(
-                                succeedingHours
-                        )
-                );
-
-        return firstHourRate.add(
-                succeedingCharge
+                endTime,
+                parkingLot
         );
-    }
-
-    private String generateReceiptNumber() {
-
-        return "RCT-" +
-                UUID.randomUUID()
-                        .toString()
-                        .substring(0, 8)
-                        .toUpperCase();
     }
 }

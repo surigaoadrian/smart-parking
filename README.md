@@ -1,6 +1,15 @@
 # Parking Management System (Smart Parking)
 
-## Project Description
+## Student Information
+
+| | |
+|---|---|
+| **Full Name** | Adrian Surigao |
+| **Course** | _(your course, e.g. BS Information Technology)_ |
+| **Year and Section** | _(your year and section)_ |
+| **Subject** | Object-Oriented Software Development – Individual Capstone Project |
+
+## Project Overview
 
 The **Parking Management System (Smart Parking)** is a web-based parking management solution designed to help parking facilities such as malls, commercial establishments, and managed parking areas handle vehicle entry, slot assignment, parking duration tracking, fee calculation, payment, and vehicle exit.
 
@@ -107,7 +116,7 @@ The primary users and stakeholders of the system are:
 - Breakdowns by payment method, vehicle type, day and staff member.
 - CSV export.
 
-## Technology Stack
+## Technologies Used
 
 ### Backend
 
@@ -137,9 +146,11 @@ The primary users and stakeholders of the system are:
 - **Git / GitHub**
 - UML diagramming tool used for system design
 
-## System Architecture
+## Software Design
 
-The backend follows a layered architecture:
+### System Architecture
+
+The system is split into a React frontend (the view) and a Spring Boot REST backend. The backend follows a layered architecture, an MVC-style separation where controllers handle requests, services hold the business rules, and entities hold the data:
 
 ```text
 React Frontend
@@ -158,13 +169,177 @@ Repository
 MySQL Database
 ```
 
-### Layer Responsibilities
+#### Layer Responsibilities
 
 - **Controller** – receives HTTP requests and returns API responses.
 - **Service** – contains the business logic of the parking system.
 - **Repository** – handles database access through Spring Data JPA.
 - **Entity** – represents persistent domain data stored in MySQL.
 - **DTO** – represents request and response data exchanged through the API.
+
+### MVC Architecture
+
+The project uses MVC split across two applications: React draws the screens in the browser, and Spring Boot exposes the data and rules as a REST API. They talk only through JSON over HTTP.
+
+| MVC part | In this project | Responsibility |
+|---|---|---|
+| **Model** | `Entity/` (data), `Service/`, `Strategy/`, `Factory/` (business rules), `Repository/` (storage) | Parking data and every rule: slot assignment, fees, payments, voiding, roles |
+| **View** | `frontend/src/pages/`, `components/`, `modals/` | What the attendant and admin see and click; shows data returned by the API |
+| **Controller** | `Controller/` (e.g. `ParkingController`, `PaymentController`) | Takes each HTTP request, checks the input (DTO validation), calls the right service and returns JSON |
+
+Example – a vehicle leaves: the **View** (`ExitPanel`) sends `POST /api/payments` → the **Controller** (`PaymentController`) validates the `PaymentRequest` → the **Model** (`PaymentService`) calculates the fee with the fee strategy, saves the `Payment`, completes the `Ticket` and frees the `ParkingSlot` → the controller returns the payment and the View shows the receipt.
+
+### Class Design
+
+#### Domain classes
+
+| Class | Responsibility |
+|---|---|
+| **ParkingLot** | The facility and its settings: rates, overstay limit, void window |
+| **ParkingSlot** | One parking space with its number, type and status |
+| **Vehicle** | A vehicle identified by its plate number and type |
+| **Ticket** | One parking session: entry/exit time, assigned slot, status, who issued or voided it |
+| **Payment** | The payment for one ticket: amount, method, receipt number, who processed it |
+| **Staff** | A login account (attendant or admin); the password is stored only as a BCrypt hash |
+
+Relationships:
+
+- A **ParkingLot** has many **ParkingSlots** (one-to-many).
+- A **Ticket** belongs to one **Vehicle** and one **ParkingSlot**; a vehicle or slot can have many tickets over time, but only one active ticket at once.
+- A **Payment** is for exactly one **Ticket** (one-to-one).
+- A **Ticket** records the **Staff** member who issued it and, if voided, who voided it; a **Payment** records who processed it.
+
+```mermaid
+classDiagram
+    direction LR
+    class ParkingLot {
+        -Long id
+        -String name
+        -String location
+        -BigDecimal firstHourRate
+        -BigDecimal succeedingHourRate
+        -Integer overstayAfterHours
+        -Integer voidWindowMinutes
+    }
+    class ParkingSlot {
+        -Long id
+        -String slotNumber
+        -SlotType slotType
+        -SlotStatus status
+        -boolean active
+    }
+    class Vehicle {
+        -Long id
+        -String plateNumber
+        -VehicleType vehicleType
+    }
+    class Ticket {
+        -Long id
+        -String ticketNumber
+        -LocalDateTime entryTime
+        -LocalDateTime exitTime
+        -TicketStatus status
+        -String voidReason
+    }
+    class Payment {
+        -Long id
+        -String receiptNumber
+        -BigDecimal amount
+        -PaymentMethod paymentMethod
+        -PaymentStatus status
+        -LocalDateTime paymentTime
+    }
+    class Staff {
+        -Long id
+        -String username
+        -String passwordHash
+        -String fullName
+        -StaffRole role
+        -boolean active
+        +isAdmin() boolean
+    }
+    ParkingLot "1" --> "*" ParkingSlot : has
+    Ticket "*" --> "1" Vehicle : for
+    Ticket "*" --> "1" ParkingSlot : assigned to
+    Payment "1" --> "1" Ticket : pays
+    Ticket "*" --> "0..1" Staff : issuedBy / voidedBy
+    Payment "*" --> "0..1" Staff : processedBy
+```
+
+Enums: `SlotType` (STANDARD, MOTORCYCLE, PWD), `SlotStatus` (AVAILABLE, OCCUPIED, OUT_OF_SERVICE), `VehicleType` (MOTORCYCLE, CAR), `TicketStatus` (ACTIVE, COMPLETED, VOIDED), `PaymentMethod` (CASH, GCASH, CARD), `PaymentStatus` (PENDING, PAID, FAILED, VOIDED) and `StaffRole` (ADMIN, ATTENDANT).
+
+A ticket starts **ACTIVE** when the car enters and ends as either **COMPLETED** (paid and left) or **VOIDED** (cancelled with a reason). Payments are currently always recorded as **PAID** at the exit booth; PENDING, FAILED and VOIDED are reserved for a future online GCash or card gateway, where a payment can wait for confirmation or be declined.
+
+#### Service and design pattern classes
+
+```mermaid
+classDiagram
+    class PaymentService {
+        +processPayment(ticketNumber, method, staff) Payment
+        +calculateFee(ticket, endTime, lot) BigDecimal
+    }
+    class FeeCalculationStrategy {
+        <<interface>>
+        +calculateFee(entryTime, exitTime, lot) BigDecimal
+    }
+    class HourlyFeeStrategy {
+        +calculateFee(entryTime, exitTime, lot) BigDecimal
+    }
+    class PaymentProcessorFactory {
+        +getProcessor(method) PaymentProcessor
+    }
+    class PaymentProcessor {
+        <<abstract>>
+        +getMethod() PaymentMethod
+        #getReceiptCode() String
+        +generateReceiptNumber() String
+    }
+    class CashPaymentProcessor
+    class GCashPaymentProcessor
+    class CardPaymentProcessor
+    class ParkingService {
+        +enterVehicle(plate, vehicleType, slotType, slotNumber, staff) Ticket
+    }
+    class VehicleService
+    class ParkingSlotService
+    class TicketService
+
+    PaymentService --> FeeCalculationStrategy : uses
+    FeeCalculationStrategy <|.. HourlyFeeStrategy
+    PaymentService --> PaymentProcessorFactory : uses
+    PaymentProcessorFactory --> PaymentProcessor : creates
+    PaymentProcessor <|-- CashPaymentProcessor
+    PaymentProcessor <|-- GCashPaymentProcessor
+    PaymentProcessor <|-- CardPaymentProcessor
+    ParkingService --> VehicleService
+    ParkingService --> ParkingSlotService
+    ParkingService --> TicketService
+    PaymentService --> ParkingSlotService
+```
+
+### Design Patterns
+
+| Pattern | Where | What it does |
+|---|---|---|
+| **Strategy** | `Strategy/FeeCalculationStrategy`, `Strategy/HourlyFeeStrategy` | The pricing rule is its own class behind an interface. `PaymentService` only calls `FeeCalculationStrategy`, so a new rule (flat rate, daily maximum, rates per vehicle type) can be added as a new class without touching the payment code. |
+| **Factory** | `Factory/PaymentProcessorFactory`, `Factory/PaymentProcessor` and its `Cash`, `GCash` and `Card` subclasses | Returns the processor for the chosen payment method, so `PaymentService` has no `if`/`switch` on the method. Each processor creates a receipt number that shows how the fee was paid (`RCT-CSH-…`, `RCT-GCS-…`, `RCT-CRD-…`). |
+| **Repository** | `Repository/` | Spring Data JPA interfaces hide all SQL from the services. |
+| **Facade** | `ParkingService.enterVehicle` | One call that coordinates the vehicle, slot and ticket services for a vehicle entry. |
+| **DTO (Data Transfer Object)** | `DTO/` | Request and response objects carry only the fields the API needs, with validation rules. |
+| **Dependency Injection** | All services, controllers and components | Spring creates each object and passes in what it needs through the constructor, so classes depend on interfaces and are easy to test. |
+| **Chain of Responsibility** | `Config/SecurityConfig`, `Config/StaffSessionFilter` | Each request passes through a chain of security filters (session check, CSRF, role check) before it reaches a controller. |
+| **Singleton** | Spring beans | Each service, repository and component exists once and is shared by the whole application. |
+
+On the frontend, **custom React hooks** (`useParkingData`, `useToasts`, `useHashRoute`, `useNow`) keep data loading and state apart from the page components.
+
+### Object-Oriented Principles Applied
+
+- **Encapsulation** – entity fields are private and changed only through methods; the password is stored only as a BCrypt hash and never sent to the frontend (`@JsonIgnore`).
+- **Abstraction** – services call interfaces (`FeeCalculationStrategy`, the repositories) without knowing how they work inside.
+- **Inheritance** – `CashPaymentProcessor`, `GCashPaymentProcessor` and `CardPaymentProcessor` extend `PaymentProcessor`; every custom exception extends `ParkingException`, which carries its HTTP status.
+- **Polymorphism** – `PaymentService` calls `generateReceiptNumber()` on whichever processor the factory returns, and the global exception handler treats every `ParkingException` the same way while each subclass reports its own status.
+- **Single Responsibility** – each class has one job: controllers handle HTTP, services handle rules, repositories handle storage, the strategy handles pricing.
+- **Open/Closed** – new pricing rules and payment methods are added as new classes instead of by editing existing ones.
 
 ## Project Structure
 
@@ -184,12 +359,14 @@ smart-parking/
 |   |   |   |       |-- Entity/
 |   |   |   |       |-- Enums/
 |   |   |   |       |-- Exceptions/    (custom exceptions and global error handler)
+|   |   |   |       |-- Factory/       (Factory pattern: payment processors)
 |   |   |   |       |-- Repository/
 |   |   |   |       |-- Service/
+|   |   |   |       |-- Strategy/      (Strategy pattern: fee calculation)
 |   |   |   |       `-- ParkingManagementApplication.java
 |   |   |   `-- resources/
 |   |   |       `-- application.properties
-|   |   `-- test/
+|   |   `-- test/          (unit tests for the fee strategy and payment factory)
 |   |-- .env               (local only, not committed - see setup step 3)
 |   |-- pom.xml
 |   |-- mvnw
@@ -212,6 +389,7 @@ smart-parking/
 |
 |-- docs/
 |   |-- reports/           (weekly progress reports)
+|   |-- screenshots/       (screenshots used in this README)
 |   `-- uml/
 |       |-- use-case-diagram.png
 |       |-- class-diagram.png
@@ -223,19 +401,6 @@ smart-parking/
 ```
 
 > **Note:** The exact folder structure may change as development continues. The repository should still keep the source code, documentation, UML files, configuration files, and README organized.
-
-## Core Domain Classes
-
-The current system design is centered around the following major domain concepts:
-
-- **ParkingLot** – represents the parking facility and its parking configuration.
-- **ParkingSlot** – represents an individual parking space and its current status/type.
-- **Vehicle** – stores vehicle information such as plate number and vehicle type.
-- **Ticket** – represents a parking session, including entry time, exit time, assigned slot, and ticket status.
-- **Payment** – represents payment information associated with a parking ticket.
-- **Staff** – a staff login account (username, hashed password, full name, active flag) with a role of attendant or admin. Tickets record the staff member who issued them, and payments record who processed them.
-
-Supporting enums are used for values such as slot status, slot type, vehicle type, ticket status, payment method, payment status, and staff role.
 
 ## Setup / Execution Instructions
 
@@ -391,7 +556,7 @@ The Use Case Diagram identifies the major actors and the primary functions of th
 
 ### Class Diagram
 
-The Class Diagram represents the core object-oriented design of the system, including the relationships among `ParkingLot`, `ParkingSlot`, `Vehicle`, `Ticket`, and `Payment`.
+The Class Diagram represents the core object-oriented design of the system, including the relationships among `ParkingLot`, `ParkingSlot`, `Vehicle`, `Ticket`, and `Payment`. This is the original design; the current classes, including `Staff` and the design pattern classes, are shown in [Class Design](#class-design).
 
 ![Class Diagram](docs/uml/class-diagram.png)
 
@@ -406,6 +571,32 @@ The Sequence Diagram illustrates the interactions among the driver, parking atte
 The Activity Diagram illustrates the complete parking workflow from vehicle entry to vehicle exit. It includes alternate paths for unavailable parking slots and declined payments.
 
 ![Activity Diagram](docs/uml/activity-diagram.png)
+
+## Screenshots
+
+> Screenshots are stored in `docs/screenshots/`.
+
+| Screen | Screenshot |
+|---|---|
+| Login | ![Login](docs/screenshots/login.png) |
+| Live lot view (dashboard) | ![Lot](docs/screenshots/lot.png) |
+| Vehicle entry and printed ticket | ![Ticket](docs/screenshots/ticket.png) |
+| Exit and payment receipt | ![Receipt](docs/screenshots/receipt.png) |
+| Active sessions | ![Sessions](docs/screenshots/sessions.png) |
+| Settings (lot layout and rates) | ![Settings](docs/screenshots/settings.png) |
+| Staff accounts (admin) | ![Staff](docs/screenshots/staff.png) |
+| Reports (admin) | ![Reports](docs/screenshots/reports.png) |
+
+## Running the Tests
+
+```bash
+cd backend
+./mvnw test
+```
+
+- `HourlyFeeStrategyTest` – first-hour minimum, partial hours, longer stays and missing rates.
+- `PaymentProcessorFactoryTest` – the right processor for each method, receipt number format, unsupported methods.
+- `ParkingManagementApplicationTests` – the application starts (needs MySQL running and `backend/.env` set).
 
 ## Current Development Status
 
@@ -423,27 +614,30 @@ Completed so far:
 - Database row locks so two consoles cannot assign the same slot, enter the same plate twice, or both pay and void one ticket.
 - Server-side input validation and a global exception handler with clear error messages.
 - All times use Philippine time (`Asia/Manila`), whatever the server's time zone.
+- Strategy pattern for fee calculation and Factory pattern for payment methods, with unit tests.
 - UML design artifacts prepared.
 
 Progress reports are in `docs/reports/`.
 
-## Planned Improvements
+## Known Limitations
 
-- Automated tests for fee calculation, slot locking, login rules, the void window and reports.
+- GCash and card payments are only recorded; the system does not connect to a real payment gateway.
+- No lost-ticket handling yet; a lost ticket has to be found by plate number and voided or paid manually.
+- One pricing rule for all vehicles (first hour + succeeding hours); no grace period or daily maximum.
+- Some API responses return JPA entities directly instead of response DTOs.
+- No limit on repeated failed login attempts.
+- Runs on a single server with a local MySQL database; it has not been deployed online.
+- Automated tests cover the fee strategy and payment factory only.
+
+## Future Improvements
+
+- More automated tests for slot locking, login rules, the void window and reports.
 - Lost-ticket handling: find the session by plate and charge a lost-ticket fee set in Settings.
 - Pricing rules: a grace period, a daily maximum fee and rates per vehicle type.
 - Record the cash amount received and change, and a reference number for GCash and card payments.
 - Limit repeated failed login attempts.
 - Response DTOs so the API no longer returns JPA entities directly.
 - Update the UML diagrams to include staff accounts, voiding and reports.
-
-## Contributors
-
-Add the project members here if applicable.
-
-```text
-Name - Role
-```
 
 ## Academic Purpose
 
