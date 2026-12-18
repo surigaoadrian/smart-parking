@@ -5,8 +5,8 @@
 | | |
 |---|---|
 | **Full Name** | Adrian Surigao |
-| **Course** | _(your course, e.g. BS Information Technology)_ |
-| **Year and Section** | _(your year and section)_ |
+| **Course and Year** | MIT-1 |
+| **Class Number** | CCS670 |
 | **Subject** | Object-Oriented Software Development – Individual Capstone Project |
 
 ## Project Overview
