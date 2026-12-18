@@ -579,11 +579,11 @@ The Activity Diagram illustrates the complete parking workflow from vehicle entr
 | Screen | Screenshot |
 |---|---|
 | Login | ![Login](docs/screenshots/login.png) |
-| Live lot view (dashboard) | ![Lot](docs/screenshots/lot.png) |
-| Vehicle entry and printed ticket | ![Ticket](docs/screenshots/ticket.png) |
-| Exit and payment receipt | ![Receipt](docs/screenshots/receipt.png) |
-| Active sessions | ![Sessions](docs/screenshots/sessions.png) |
-| Settings (lot layout and rates) | ![Settings](docs/screenshots/settings.png) |
+| Live lot view (dashboard) | ![Live lot view](docs/screenshots/live-lot.png) |
+| Vehicle entry and printed ticket | ![Vehicle entry and printed ticket](docs/screenshots/vehicle-entry-printed-ticket.png) |
+| Exit and payment receipt | ![Exit and payment receipt](docs/screenshots/exit-payment.png) |
+| Active sessions | ![Active sessions](docs/screenshots/active-sessions.png) |
+| Settings (lot layout and rates) | ![Settings](docs/screenshots/lot-layout-rates.png) |
 | Staff accounts (admin) | ![Staff](docs/screenshots/staff.png) |
 | Reports (admin) | ![Reports](docs/screenshots/reports.png) |
 
